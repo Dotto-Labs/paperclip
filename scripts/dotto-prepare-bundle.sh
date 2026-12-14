@@ -5,8 +5,13 @@
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 bash "$REPO_ROOT/scripts/prepare-server-ui-dist.sh"
-for pkg_dir in server packages/adapters/claude-local packages/adapters/codex-local; do
-  rm -rf "$REPO_ROOT/$pkg_dir/skills"
-  cp -r "$REPO_ROOT/skills" "$REPO_ROOT/$pkg_dir/skills"
+# Every publishable package that lists "skills" in its files gets a copy of the repo skills.
+for pkg_dir in server $(cd "$REPO_ROOT" && ls -d packages/adapters/*/); do
+  pkg_dir="${pkg_dir%/}"
+  [ -f "$REPO_ROOT/$pkg_dir/package.json" ] || continue
+  if node -e 'process.exit((require(process.argv[1]).files||[]).includes("skills")?0:1)' "$REPO_ROOT/$pkg_dir/package.json"; then
+    rm -rf "$REPO_ROOT/$pkg_dir/skills"
+    cp -r "$REPO_ROOT/skills" "$REPO_ROOT/$pkg_dir/skills"
+  fi
 done
 echo "  -> Dotto bundle prepared (ui-dist, skills)"
