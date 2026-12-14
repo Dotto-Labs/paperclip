@@ -14,6 +14,7 @@ import { AsciiArtAnimation } from "@/components/AsciiArtAnimation";
 import { PaperclipLoading } from "@/components/AnimatedPaperclipIcon";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { PaperclipLockup } from "../components/PaperclipLockup";
+import { FirebaseSignIn, fetchFirebaseLoginConfig } from "@/components/FirebaseSignIn";
 import { QueryErrorState, useQueryView } from "../components/QueryView";
 
 type AuthMode = "sign_in" | "sign_up";
@@ -42,6 +43,14 @@ export function AuthPage() {
     queryFn: () => authApi.getSession(),
   });
   const { data: session, isLoading: isSessionLoading, error: sessionError } = sessionQuery;
+  // Dotto fork: Firebase sign-in replaces the password form when the server enables it.
+  const firebaseQuery = useQuery({
+    queryKey: ["auth", "firebase-config"],
+    queryFn: () => fetchFirebaseLoginConfig().catch(() => null),
+    staleTime: Infinity,
+  });
+  const [usePassword, setUsePassword] = useState(false);
+  const firebase = !usePassword ? firebaseQuery.data ?? null : null;
   // One boot-time answer for the sign-in page: an outage stays on the loading
   // screen,and a no-data failure gets readable copy with Retry instead of a
   // raw error line so a transient blip cannot be mistaken for self-hosted mode.
@@ -90,7 +99,7 @@ export function AuthPage() {
     password.trim().length > 0 &&
     (mode === "sign_in" || (name.trim().length > 0 && password.trim().length >= 8));
 
-  if (healthQuery.isLoading || isSessionLoading || session) {
+  if (healthQuery.isLoading || isSessionLoading || firebaseQuery.isLoading || session) {
     return (
       <div className="fixed inset-0 flex items-center justify-center">
         <PaperclipLoading className="min-h-0" />
@@ -131,14 +140,35 @@ export function AuthPage() {
           </div>
 
           <h1 className="text-xl font-semibold">
-            {mode === "sign_in" ? "Sign in to Paperclip" : "Create your Paperclip account"}
+            {firebase || mode === "sign_in" ? "Sign in to Paperclip" : "Create your Paperclip account"}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {mode === "sign_in"
+            {firebase
+              ? "Use your work account to access this instance."
+              : mode === "sign_in"
               ? "Use your email and password to access this instance."
               : "Create an account for this instance. Email confirmation is not required in v1."}
           </p>
 
+          {firebase ? (
+            <>
+              <FirebaseSignIn
+                config={firebase}
+                nextPath={nextPath}
+                onSignedIn={async () => {
+                  await queryClient.invalidateQueries({ queryKey: queryKeys.auth.session });
+                  await queryClient.invalidateQueries({ queryKey: queryKeys.health });
+                  await queryClient.resetQueries({ queryKey: queryKeys.companies.all });
+                  navigate(nextPath, { replace: true });
+                }}
+              />
+              <div className="mt-8 text-xs text-muted-foreground">
+                <button type="button" className="underline underline-offset-2" onClick={() => setUsePassword(true)}>
+                  Administrator sign-in with password
+                </button>
+              </div>
+            </>
+          ) : (<>
           <form
             className="mt-6 space-y-4"
             method="post"
@@ -236,6 +266,7 @@ export function AuthPage() {
               {mode === "sign_in" ? "Create one" : "Sign in"}
             </button>
           </div>
+          </>)}
         </div>
       </div>
 

@@ -16,6 +16,7 @@ import {
   workspaceLoginHandoffPlugin,
   type WorkspaceHandoffExpectedIdentity,
 } from "./workspace-login-handoff-plugin.js";
+import { firebaseLoginPlugin, readFirebaseLoginConfig } from "./firebase-login-plugin.js";
 import {
   normalizeWorkspaceHandoffOrigin,
   resolveWorkspaceHandoffLocalCompanyId,
@@ -262,6 +263,7 @@ export function createBetterAuthInstance(db: Db, config: Config, trustedOrigins:
     publicUrl,
   });
 
+  const firebaseLogin = readFirebaseLoginConfig();
   const authConfig = {
     baseURL: baseUrl,
     secret,
@@ -303,10 +305,11 @@ export function createBetterAuthInstance(db: Db, config: Config, trustedOrigins:
     // Registered only for a managed workspace instance: the plugin is what makes
     // `Open workspace` password-independent, and a control-plane instance that
     // was never handed a workspace key must not expose the exchange at all.
-    ...(resolveWorkspaceHandoffIdentity(config)
+    ...(resolveWorkspaceHandoffIdentity(config) || firebaseLogin
       ? {
           plugins: [
-            workspaceLoginHandoffPlugin({
+            ...(firebaseLogin ? [firebaseLoginPlugin(firebaseLogin)] : []),
+            ...(resolveWorkspaceHandoffIdentity(config) ? [workspaceLoginHandoffPlugin({
               db,
               // Re-resolved per exchange so a hot restart cannot keep validating
               // against an origin the control plane has since republished.
@@ -318,7 +321,7 @@ export function createBetterAuthInstance(db: Db, config: Config, trustedOrigins:
                   companyId: null,
                   origin: null,
                 },
-            }),
+            })] : []),
           ],
         }
       : {}),
